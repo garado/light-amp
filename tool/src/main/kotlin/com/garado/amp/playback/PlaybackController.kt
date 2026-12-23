@@ -136,7 +136,8 @@ class PlaybackController(
     /** Mirrored from [Connectivity.unmetered]; source selection is on the main thread. */
     @Volatile
     private var unmetered = false
-    private var lastScrobbledId: String? = null
+    /** Per play, not per track id, so a repeat counts again. */
+    private var playSubmitted = false
     private var nowPlayingId: String? = null
 
     /** Accumulated listening time for the current track */
@@ -150,7 +151,10 @@ class PlaybackController(
         return listenedMs + (System.currentTimeMillis() - started)
     }
 
-    private fun resetListened() {
+    /** Start a new play of whatever is current. */
+    private fun resetPlay() {
+        playSubmitted = false
+        nowPlayingId = null
         listenedMs = 0L
         playStartedAtMs = if (_isPlaying.value) System.currentTimeMillis() else null
     }
@@ -381,6 +385,8 @@ class PlaybackController(
             // A server-seeked remainder would loop just its last few seconds
             // on repeat-one, so it gets rebuilt from the track's real start.
             if (streamOffsetMs > 0L) seekTo(0)
+            resetPlay()
+            announceNowPlaying()
         }
         p.onPlaybackError = { error ->
             // A bad HTTP status means the server answered but refused the
@@ -480,7 +486,7 @@ class PlaybackController(
                             } ?: "stream"}",
                     )
                     _index.value = idx
-                    resetListened()
+                    resetPlay()
                     // Reset position and offset for the new track. Paths that
                     // legitimately start a track part-way (a restored queue, a
                     // server seek) set _index before the player moves, so they
@@ -677,9 +683,7 @@ class PlaybackController(
         // coroutine's Default dispatcher.
         withContext(Dispatchers.Main.immediate) {
             _queue.value = tracks
-            lastScrobbledId = null
-            nowPlayingId = null
-            resetListened()
+            resetPlay()
             // Start position is passed in at prepare time, since seekTo()
             // clamps to a duration that isn't known yet and would land on 0.
             rebuildQueueAt(p, tracks, index, position)
@@ -2296,8 +2300,7 @@ class PlaybackController(
     private fun setQueue(tracks: List<Track>, startIndex: Int) {
         val p = player ?: return
         _queue.value = tracks
-        lastScrobbledId = null
-        resetListened()
+        resetPlay()
         // Keep the local player loaded even while casting, so switching back to
         // this device resumes instantly instead of re-preparing the queue.
         queuedSources = tracks.map { it.source() }
@@ -2453,9 +2456,9 @@ class PlaybackController(
     private fun maybeSubmitPlay() {
         val track = _queue.value.getOrNull(_index.value) ?: return
         if (LocalLibrary.isLocal(track.id)) return
-        if (track.id == lastScrobbledId) return
+        if (playSubmitted) return
         if (currentListenedMs() < submitAfterMs(_durationMs.value)) return
-        lastScrobbledId = track.id
+        playSubmitted = true
         // Timestamped now so an offline play keeps its real time once sent.
         val at = System.currentTimeMillis()
         val client = serverClient.value
