@@ -246,6 +246,10 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
         editSource(sourceId) { it.copy(parserGeneration = generation) }
     }
 
+    suspend fun setTagCheckMark(sourceId: String, mark: String) {
+        editSource(sourceId) { it.copy(tagCheckMark = mark) }
+    }
+
     private suspend fun editSource(sourceId: String, block: (MusicSource) -> MusicSource) {
         val current = sources.first().firstOrNull { it.id == sourceId } ?: return
         saveSource(block(current))

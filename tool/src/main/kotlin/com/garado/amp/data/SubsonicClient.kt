@@ -244,6 +244,32 @@ class SubsonicClient(val config: SubsonicConfig) : MusicServer {
     override suspend fun startServerScan(musicFolderId: String?): Boolean =
         runCatching { request("startScan") }.isSuccess
 
+    override suspend fun lastScan(): String? = runCatching {
+        request("getScanStatus").scanStatus?.takeIf { !it.scanning }?.lastScan?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /** Navidrome lists every song for an empty search3 query. */
+    override suspend fun allSongs(musicFolderId: String?): List<Track>? = runCatching {
+        val out = mutableListOf<Track>()
+        while (true) {
+            val page = request(
+                "search3",
+                listOf(
+                    "query" to "",
+                    "artistCount" to "0",
+                    "albumCount" to "0",
+                    "songCount" to ALL_SONGS_PAGE.toString(),
+                    "songOffset" to out.size.toString(),
+                ) + musicFolderParam(musicFolderId),
+            ).searchResult3?.song.orEmpty()
+            // A server ignoring songOffset would repeat the same page forever.
+            if (page.isNotEmpty() && out.any { it.id == page.first().id }) return@runCatching null
+            out += page.map { it.toTrack() }
+            if (page.size < ALL_SONGS_PAGE) break
+        }
+        out
+    }.getOrNull()
+
     override suspend fun serverScanning(musicFolderId: String?): Boolean =
         runCatching { request("getScanStatus").scanStatus?.scanning }.getOrNull() ?: false
 
@@ -547,6 +573,8 @@ class SubsonicClient(val config: SubsonicConfig) : MusicServer {
          * that's a server-side gap, not something to work around here.
          */
         val STREAM_FORMATS: List<StreamFormat> = StreamFormat.entries.toList()
+
+        private const val ALL_SONGS_PAGE = 500
 
         /** Default `c=` value when a source has no [SubsonicConfig.clientName] of its own. */
         private const val CLIENT_NAME = "amp"

@@ -11,6 +11,7 @@ import com.garado.amp.data.db.toTrack
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import com.garado.amp.data.db.TrackEntity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -868,7 +869,7 @@ class LibraryRepository(
             val cachedTrackCounts = dao.trackCountsByAlbum().associate { it.albumId to it.tracks }
             val reasons = mutableMapOf<String, Int>()
             var unchanged = 0
-            val toFetch = if (refillForParser) serverAlbums else serverAlbums.filter { album ->
+            val byCount = if (refillForParser) serverAlbums else serverAlbums.filter { album ->
                 val prev = cached[album.id]
                 val cachedCount = cachedTrackCounts[album.id] ?: 0
                 val why = when {
@@ -900,6 +901,11 @@ class LibraryRepository(
                 if (why != null) reasons[why] = (reasons[why] ?: 0) + 1
                 why != null
             }
+            // Song counts miss tags edited in place.
+            val tagCheck = if (refillForParser || source == null) null else taggedChanges(dao, client, source, musicFolderId)
+            val retagged = tagCheck?.albumIds.orEmpty() - byCount.map { it.id }.toSet()
+            if (retagged.isNotEmpty()) reasons["tags changed"] = retagged.size
+            val toFetch = byCount + serverAlbums.filter { it.id in retagged }
             android.util.Log.i(
                 "AmpSync",
                 if (refillForParser) {
@@ -913,7 +919,7 @@ class LibraryRepository(
             // Counted in albums, since that is what is walking: one request
             // per album for its songs.
             _syncState.value = _syncState.value.copy(phase = "Albums 0/${toFetch.size}")
-            fetchAndStoreSongs(dao, client, toFetch, starred.songIds, libraryOf)
+            val failed = fetchAndStoreSongs(dao, client, toFetch, starred.songIds, libraryOf)
 
             // Reconcile track likes across the whole library (cheap two-query pass).
             dao.replaceTrackLikes(starred.songIds.toList())
@@ -925,6 +931,8 @@ class LibraryRepository(
             if (refillForParser && source != null) {
                 settings.setParserGeneration(source.id, TRACK_PARSER_GENERATION)
             }
+            // Unsettled while any album failed, so the next sync checks again.
+            if (tagCheck != null && source != null && failed == 0) settings.setTagCheckMark(source.id, tagCheck.mark)
 
             _syncState.value = SyncState(
                 syncing = false,
@@ -1018,9 +1026,10 @@ class LibraryRepository(
         starredSongIds: Set<String>,
         /** Which library each album came from; see the count write-back below. */
         libraryOf: Map<String, String?>,
-    ) = coroutineScope {
+    ): Int = coroutineScope {
         val gate = Semaphore(SYNC_CONCURRENCY)
         val done = AtomicInteger(0)
+        var failed = 0
         // Fetch concurrently, but write in batches: one transaction per
         // album means every observer's whole-table query re-runs once per
         // album across a full sync. Network stays parallel; the database
@@ -1031,9 +1040,11 @@ class LibraryRepository(
                     gate.withPermit {
                         val songs = try {
                             client.getAlbumTracks(album.id)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (_: Exception) {
-                            emptyList()
-                        }.map { it.copy(liked = it.id in starredSongIds) }
+                            null
+                        }?.map { it.copy(liked = it.id in starredSongIds) }
                         val n = done.incrementAndGet()
                         if (n % 10 == 0 || n == albums.size) {
                             _syncState.value =
@@ -1046,9 +1057,11 @@ class LibraryRepository(
             // A switch away cancels this sync; a batch already fetched must
             // not be written on the way out.
             ensureActive()
+            // A failed fetch keeps the album's cached songs rather than wiping them.
+            failed += fetched.count { it == null }
             dao.replaceAlbumTracks(
-                batch.map { it.id },
-                fetched.flatten().map { it.toEntity() },
+                batch.filterIndexed { i, _ -> fetched[i] != null }.map { it.id },
+                fetched.filterNotNull().flatten().map { it.toEntity() },
             )
             // Write back the count we actually got for any album whose
             // server didn't provide one, so the next sync has something to
@@ -1060,7 +1073,52 @@ class LibraryRepository(
             // With its library tag, or the row would show in every library; see allAlbums.
             if (counted.isNotEmpty()) dao.upsertAlbums(counted.map { it.toEntity(libraryOf[it.id]) })
         }
+        failed
     }
+
+    private class TagCheck(val albumIds: Set<String>, val mark: String)
+
+    /**
+     * Albums with a song whose tags differ from the cache. Only run when the
+     * server has scanned since the last check; null when it hasn't or can't say.
+     */
+    private suspend fun taggedChanges(
+        dao: LibraryDao,
+        client: MusicServer,
+        source: MusicSource,
+        musicFolderId: String?,
+    ): TagCheck? {
+        val lastScan = client.lastScan() ?: return null
+        val mark = "${musicFolderId.orEmpty()}|$lastScan"
+        if (mark == source.tagCheckMark) return null
+        _syncState.value = _syncState.value.copy(phase = "Checking tags")
+        val songs = client.allSongs(musicFolderId) ?: return null
+        val cached = dao.allTracksSnapshot().associateBy { it.id }
+        val changed = mutableSetOf<String>()
+        for (song in songs) {
+            // A song not cached yet changes its album's count, which is already caught.
+            val old = cached[song.id] ?: continue
+            if (song.tagsDiffer(old)) {
+                song.albumId?.let(changed::add)
+                old.albumId?.let(changed::add)
+            }
+        }
+        android.util.Log.i("AmpSync", "tag check: ${songs.size} songs, ${changed.size} albums changed")
+        return TagCheck(changed, mark)
+    }
+
+    /** Only fields a song carries itself; album name, album artist and cover come from its album. */
+    private fun Track.tagsDiffer(old: TrackEntity): Boolean =
+        title != old.title ||
+            artist != old.artist ||
+            albumId != old.albumId ||
+            durationMs != old.durationMs ||
+            trackNumber != old.trackNumber ||
+            discNumber != old.discNumber ||
+            year != old.year ||
+            genre != old.genre ||
+            composer != old.composer ||
+            gainDb != old.gainDb
 
     fun syncInBackground() {
         // Claimed before the launch: runSync only says "syncing" once it

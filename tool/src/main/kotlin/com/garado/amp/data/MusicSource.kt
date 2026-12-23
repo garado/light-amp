@@ -79,6 +79,8 @@ data class MusicSource(
      * force one refetch. Zero means filled before this field existed.
      */
     val parserGeneration: Int = 0,
+    /** Library and server scan the last tag check ran against; see LibraryRepository.taggedChanges. */
+    val tagCheckMark: String? = null,
     /** Subsonic music folder, or null for all of them. */
     val libraryId: String? = null,
     /** The server's music folders, cached from the last successful sync. */

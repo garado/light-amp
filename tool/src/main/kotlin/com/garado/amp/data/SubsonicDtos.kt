@@ -32,6 +32,7 @@ data class SubsonicBody(
     val similarSongs: SimilarSongsDto? = null,
     val scanStatus: ScanStatusDto? = null,
     val playQueue: PlayQueueDto? = null,
+    val searchResult3: SearchResult3Dto? = null,
 )
 
 /**
@@ -50,7 +51,16 @@ data class PlayQueueDto(
 
 /** getScanStatus: whether the server is walking its music folders. */
 @Serializable
-data class ScanStatusDto(val scanning: Boolean = false, val count: Long? = null)
+data class ScanStatusDto(
+    val scanning: Boolean = false,
+    val count: Long? = null,
+    /** OpenSubsonic; Navidrome sends it. */
+    val lastScan: String? = null,
+)
+
+/** search3: only the songs are read. */
+@Serializable
+data class SearchResult3Dto(val song: List<SongDto> = emptyList())
 
 /** getArtists: artists grouped into alphabetical index buckets. */
 @Serializable

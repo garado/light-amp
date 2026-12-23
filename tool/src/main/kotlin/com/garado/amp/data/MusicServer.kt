@@ -48,6 +48,15 @@ interface MusicServer {
     /** True while a [startServerScan] is still running. */
     suspend fun serverScanning(musicFolderId: String? = null): Boolean = false
 
+    /** When the server last finished a scan, or null if it can't say or is scanning now. */
+    suspend fun lastScan(): String? = null
+
+    /**
+     * Every song in the library, without album context, for spotting in-place
+     * tag edits. Null where the server can't list them all.
+     */
+    suspend fun allSongs(musicFolderId: String? = null): List<Track>? = null
+
     /** Server-side artist ids, for the star calls that need one. */
     suspend fun getArtistIndex(musicFolderId: String? = null): List<ArtistRef> = emptyList()
 
