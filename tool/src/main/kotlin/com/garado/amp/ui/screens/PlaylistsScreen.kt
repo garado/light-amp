@@ -72,7 +72,12 @@ class PlaylistDetailScreen(
     override fun Content() {
         LaunchedEffect(playlistId) {
             if (tracks.value == null) {
-                tracks.value = App.library.playlistTracks(playlistId)
+                // Show the last known songs at once, then swap in the server's answer.
+                val cached = App.library.cachedPlaylistTracks(playlistId)?.takeIf { it.isNotEmpty() }
+                if (cached != null) tracks.value = cached
+                val live = App.library.playlistTracks(playlistId)
+                // Skipped if an edit replaced the list meanwhile, since live may predate it.
+                if (tracks.value == null || tracks.value === cached) tracks.value = live
             }
         }
 

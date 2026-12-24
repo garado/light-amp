@@ -402,6 +402,13 @@ class AppSettings(private val dataStore: DataStore<Preferences>) {
     private fun cachedPlaylistsKey(sourceId: String) =
         stringPreferencesKey("${CACHED_PLAYLISTS.name}.$sourceId")
 
+    /** Each playlist's song ids, as JSON, so playlists open offline. */
+    suspend fun cachedPlaylistTracks(sourceId: String): String =
+        dataStore.data.first()[stringPreferencesKey("state.playlistTracks.$sourceId")] ?: ""
+
+    suspend fun setCachedPlaylistTracks(sourceId: String, value: String) =
+        putString(stringPreferencesKey("state.playlistTracks.$sourceId"), value)
+
     /** Read once per operation rather than observed: see [PendingActions]. */
     suspend fun pendingActions(): String = dataStore.data.first()[PENDING_ACTIONS] ?: ""
 

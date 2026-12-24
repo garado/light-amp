@@ -416,6 +416,40 @@ class LibraryRepository(
 
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
 
+    /** Last known membership saved to disk, for when the server can't be asked; see [rememberMembership]. */
+    private var savedTrackIds: Map<String, List<String>> = emptyMap()
+    private var savedTrackIdsFor: String? = null
+    private val savedTrackIdsLock = Mutex()
+
+    private suspend fun savedMembership(): Map<String, List<String>> {
+        val sourceId = settings.activeSource.first()?.id ?: return emptyMap()
+        if (savedTrackIdsFor != sourceId) {
+            savedTrackIds = runCatching {
+                json.decodeFromString<Map<String, List<String>>>(settings.cachedPlaylistTracks(sourceId))
+            }.getOrDefault(emptyMap())
+            savedTrackIdsFor = sourceId
+        }
+        return savedTrackIds
+    }
+
+    /** Record a playlist's songs in memory and, when [persist], on disk. */
+    private suspend fun rememberMembership(id: String, ids: List<String>, persist: Boolean = true) {
+        _playlistTrackIds.update { it + (id to ids) }
+        savedTrackIdsLock.withLock {
+            val saved = savedMembership()
+            if (saved[id] == ids) return@withLock
+            savedTrackIds = saved + (id to ids)
+            if (persist) persistMembershipLocked()
+        }
+    }
+
+    private suspend fun persistMembership() = savedTrackIdsLock.withLock { persistMembershipLocked() }
+
+    private suspend fun persistMembershipLocked() {
+        val sourceId = savedTrackIdsFor ?: return
+        settings.setCachedPlaylistTracks(sourceId, json.encodeToString(savedTrackIds))
+    }
+
     /**
      * The playlists as the UI should see them, narrowed offline like the
      * other lists. A playlist whose membership isn't known stays visible,
@@ -458,6 +492,13 @@ class LibraryRepository(
             _playlists.value = fetched
             settings.setCachedPlaylists(sourceId, json.encodeToString(fetched))
             val liveIds = fetched.map { it.id }.toSet()
+            savedTrackIdsLock.withLock {
+                val saved = savedMembership()
+                if (!liveIds.containsAll(saved.keys)) {
+                    savedTrackIds = saved.filterKeys { it in liveIds }
+                    persistMembershipLocked()
+                }
+            }
             settings.prunePlaylistFolders(sourceId, liveIds)
             settings.pruneStarredPlaylists(sourceId, liveIds)
             return
@@ -488,9 +529,16 @@ class LibraryRepository(
         // playlist or a failed fetch, and caching it would satisfy
         // primePlaylistTrackIds' "already known" guard for the rest of the
         // session even on a transient failure.
-        if (tracks.isNotEmpty()) {
-            _playlistTrackIds.update { it + (id to tracks.map { track -> track.id }) }
-        }
+        if (tracks.isNotEmpty()) rememberMembership(id, tracks.map { it.id })
+        val downloaded = downloadedTrackIds.value
+        return if (offline.value) tracks.filter { it.id in downloaded } else tracks
+    }
+
+    /** The last known songs of [id] without asking the server, or null if none were ever seen. */
+    suspend fun cachedPlaylistTracks(id: String): List<Track>? {
+        if (playlistsAreLocal()) return null
+        val ids = _playlistTrackIds.value[id] ?: savedMembership()[id] ?: return null
+        val tracks = getTracksByIds(ids)
         val downloaded = downloadedTrackIds.value
         return if (offline.value) tracks.filter { it.id in downloaded } else tracks
     }
@@ -502,7 +550,11 @@ class LibraryRepository(
                 runCatching { client.getPlaylistTracks(id) }.getOrNull()?.let { return it }
             }
         }
-        val ids = (_playlists.value.firstOrNull { it.id == id } ?: return emptyList()).trackIds
+        // Offline: the last membership seen, since a server playlist's own trackIds is always empty.
+        val ids = _playlistTrackIds.value[id]
+            ?: savedMembership()[id]
+            ?: _playlists.value.firstOrNull { it.id == id }?.trackIds
+            ?: return emptyList()
         return getTracksByIds(ids)
     }
 
@@ -547,7 +599,8 @@ class LibraryRepository(
         }
         if (!metadataAllowed()) return
         val tracks = runCatching { serverClient.value?.getPlaylistTracks(id) }.getOrNull() ?: return
-        _playlistTrackIds.update { it + (id to tracks.map { track -> track.id }) }
+        // Written to disk once for the whole batch; see primePlaylistTrackIds(ids).
+        rememberMembership(id, tracks.map { it.id }, persist = false)
     }
 
     /**
@@ -560,6 +613,7 @@ class LibraryRepository(
         ids.filterNot { it in _playlistTrackIds.value }
             .map { id -> launch { gate.withPermit { primePlaylistTrackIds(id) } } }
             .joinAll()
+        persistMembership()
     }
 
     /** Playlists whose every known track is downloaded; drives the download badge. */
@@ -1465,6 +1519,7 @@ class LibraryRepository(
     fun forgetDerived() {
         _playlists.value = emptyList()
         _playlistTrackIds.value = emptyMap()
+        savedTrackIdsFor = null
         topSongs.clear()
         artistIds = null
         _artistImages.value = emptyMap()
