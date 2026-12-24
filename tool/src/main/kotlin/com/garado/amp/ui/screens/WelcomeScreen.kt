@@ -1,5 +1,6 @@
 package com.garado.amp.ui.screens
 
+import com.garado.amp.ui.components.EDGE_PX
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.text.font.FontWeight
 import com.garado.amp.ui.LightType
@@ -37,7 +38,7 @@ fun WelcomeContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = px(80)),
+                .padding(horizontal = px(EDGE_PX)),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

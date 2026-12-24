@@ -171,7 +171,7 @@ const val ROW_ART_PX = 128
 const val ROW_GAP_PX = 32
 
 /** Width of the leading slot the download mark sits in. */
-const val ROW_LEAD_PX = 51
+const val ROW_LEAD_PX = 32
 
 private const val ROW_MARK_PX = 33
 /** Trimmed in from the list's usual icon/gap sizes so long action labels fit. */
@@ -190,6 +190,9 @@ private const val SOLO_SLOT_PX = 600
 
 /** List padding; aligns a row's left edge with the reference app's. */
 const val LIST_EDGE_PX = 21
+
+/** Where every page's content starts: a list's edge plus the row lead lane. */
+const val EDGE_PX = LIST_EDGE_PX + ROW_LEAD_PX
 
 /** Top padding for a library list, set so the header row sits evenly between
  * the app header above and the first cover below. */

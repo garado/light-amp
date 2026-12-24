@@ -1,5 +1,9 @@
 package com.garado.amp.ui.screens
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.garado.amp.ui.components.ROW_LEAD_PX
+import com.garado.amp.ui.components.LIST_EDGE_PX
+import com.garado.amp.ui.components.EDGE_PX
 import android.view.KeyEvent
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -101,7 +105,7 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
 
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = px(80), vertical = px(32))
+                        .padding(horizontal = px(EDGE_PX), vertical = px(32))
                         .alpha(if (faderLive) 1f else 0.35f),
                 ) {
                     Row(
@@ -120,7 +124,7 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
                 }
 
                 Spacer(Modifier.height(px(20)))
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(start = px(LIST_EDGE_PX))) {
                     item { SectionLabel("Playing on") }
                     item {
                         OutputRow(
@@ -152,7 +156,7 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
                                 pxSp(LightType.DETAIL_PX),
                                 lineHeight = pxSp(LightType.DETAIL_LINE_PX),
                                 dim = true,
-                                modifier = Modifier.padding(horizontal = px(80), vertical = px(20)),
+                                modifier = Modifier.padding(start = px(ROW_LEAD_PX), end = px(EDGE_PX), top = px(20), bottom = px(20)),
                             )
                         }
                     }
@@ -191,7 +195,7 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
                                 pxSp(LightType.DETAIL_PX),
                                 lineHeight = pxSp(LightType.DETAIL_LINE_PX),
                                 dim = true,
-                                modifier = Modifier.padding(horizontal = px(80), vertical = px(20)),
+                                modifier = Modifier.padding(start = px(ROW_LEAD_PX), end = px(EDGE_PX), top = px(20), bottom = px(20)),
                             )
                         }
                     }
@@ -208,7 +212,7 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
                             pxSp(LightType.DETAIL_PX),
                             lineHeight = pxSp(LightType.DETAIL_LINE_PX),
                             dim = true,
-                            modifier = Modifier.padding(horizontal = px(80), vertical = px(31)),
+                            modifier = Modifier.padding(start = px(ROW_LEAD_PX), end = px(EDGE_PX), top = px(31), bottom = px(31)),
                         )
                     }
                 }

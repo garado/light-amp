@@ -56,7 +56,7 @@ fun ActionList(content: @Composable ColumnScope.() -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(state)
-                .padding(end = px(SCROLLBAR_LANE_PX)),
+                .padding(start = px(LIST_EDGE_PX), end = px(SCROLLBAR_LANE_PX)),
             content = content,
         )
         // Same scroll bar used by lists; see rememberScrollTarget(ScrollState).

@@ -192,7 +192,7 @@ fun TextRow(
             .let {
                 if (onClick == null) it else it.slowLongPress(onClick, onLongPress = onLongClick)
             }
-            .padding(horizontal = MENU_INSET_DP, vertical = px(MENU_PAD_PX)),
+            .padding(start = px(ROW_LEAD_PX), end = MENU_INSET_DP, top = px(MENU_PAD_PX), bottom = px(MENU_PAD_PX)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -270,7 +270,7 @@ fun SectionLabel(text: String) {
         role = TextRole.Detail,
         dim = true,
         modifier = Modifier.padding(
-            start = MENU_INSET_DP,
+            start = px(ROW_LEAD_PX),
             top = px(SECTION_TOP_PX),
             bottom = px(SECTION_BOTTOM_PX),
         ),

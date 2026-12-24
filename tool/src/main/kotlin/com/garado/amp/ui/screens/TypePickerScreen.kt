@@ -1,5 +1,7 @@
 package com.garado.amp.ui.screens
 
+import androidx.compose.foundation.layout.padding
+import com.garado.amp.ui.components.LIST_EDGE_PX
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +38,7 @@ class TypePickerScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(se
             onBack = { goBack() },
             title = "Library",
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().padding(start = px(LIST_EDGE_PX))) {
                 LibraryTypeRow(LibraryTab.ALBUMS, current) { choose(it) }
                 LibraryTypeRow(LibraryTab.ARTISTS, current) { choose(it) }
                 LibraryTypeRow(LibraryTab.SONGS, current) { choose(it) }

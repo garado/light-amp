@@ -1,5 +1,8 @@
 package com.garado.amp.ui.screens
 
+import com.garado.amp.ui.px
+import androidx.compose.foundation.layout.padding
+import com.garado.amp.ui.components.LIST_EDGE_PX
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +45,7 @@ class AlbumViewScreen(
             title = "View",
             subtitle = if (forArtist) "An artist's albums" else "All albums",
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().padding(start = px(LIST_EDGE_PX))) {
                 Choice("List", chosen = !grid) { choose(false) }
                 Choice("Grid", chosen = grid) { choose(true) }
             }

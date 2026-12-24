@@ -1,5 +1,6 @@
 package com.garado.amp.ui.screens
 
+import com.garado.amp.ui.components.EDGE_PX
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -267,8 +268,8 @@ class NowPlayingScreen(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                start = px(51),
-                                end = px(51),
+                                start = px(EDGE_PX),
+                                end = px(EDGE_PX),
                                 top = px(46),
                                 bottom = if (synced) tailPadding else px(46),
                             ),
@@ -917,7 +918,7 @@ class NowPlayingScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(px(BOTTOM_BAR_PX))
-                .padding(horizontal = 2f.gridUnitsAsDp()),
+                .padding(horizontal = px(EDGE_PX)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -1069,7 +1070,7 @@ private const val UNDERLINE_H_PX = 3
 private const val BAR_HIT_PX = 80
 
 /** The centred group's own side margin, and the gap between its three sections. */
-private const val INSET_PX = 80
+private const val INSET_PX = EDGE_PX
 private const val CONTROLS_GAP_PX = 60
 
 /** A transport button's tap target, generous beyond the icon it centres. */
