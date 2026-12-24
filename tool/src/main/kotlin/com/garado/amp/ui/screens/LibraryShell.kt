@@ -400,7 +400,7 @@ private fun TabHeader(tab: LibraryTab, actions: ShellActions) {
             ({ LibraryNav.openSearch(withKeyboard = true) })
         },
         fitTitle = true,
-        rightAction = HeaderAction(AppIcons.Sort, onLongClick = actions.settings) { actions.more(tab.page) },
+        rightAction = cornerAction(tab.page, more = { actions.more(tab.page) }, settings = actions.settings),
     )
 }
 
@@ -793,9 +793,7 @@ private fun LibraryIndex(currentTab: LibraryTab, actions: ShellActions) {
     AppHeader(
         title = "Library",
         fitTitle = true,
-        rightAction = HeaderAction(AppIcons.Sort, onLongClick = actions.settings) {
-            actions.more(LibraryPage.LIBRARY)
-        },
+        rightAction = cornerAction(LibraryPage.LIBRARY, more = { actions.more(LibraryPage.LIBRARY) }, settings = actions.settings),
     )
     ScrollableList(modifier = Modifier.fillMaxSize()) {
         // A source with no server has nowhere to keep a playlist. See

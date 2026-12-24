@@ -40,11 +40,11 @@ fun SimpleLightScreen<*>.libraryCornerAction(
     page: LibraryPage,
     /** Only needed where the page's name isn't a constant. See [MoreScreen]. */
     pageTitle: String? = null,
-): HeaderAction =
-    HeaderAction(
-        AppIcons.Sort,
-        onLongClick = { go { SettingsScreen(it) } },
-    ) { go { MoreScreen(it, page, pageTitle) } }
+): HeaderAction = cornerAction(
+    page,
+    more = { go { MoreScreen(it, page, pageTitle) } },
+    settings = { go { SettingsScreen(it) } },
+)
 
 /** Chrome for every library sub-page: the page's content with the library bottom bar under it. */
 @Composable

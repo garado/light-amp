@@ -55,19 +55,11 @@ class MoreScreen(
 
     @Composable
     override fun Content() {
-        val sources by App.settings.sources.collectAsState(initial = emptyList())
-        val active by App.settings.activeSource.collectAsState(initial = null)
         // Read here rather than at the row: a list's items are built outside
         // composition, where a @Composable can't be called.
-        val view = viewOf(page)
-        val sort = sortOf(page)
-        // Under Simplified, liked lists are entries on the library page instead
-        // of a filter here.
-        val simplified = App.layoutMode.collectAsState().value == LayoutMode.SIMPLIFIED
-        val likedTab = if (simplified) null else likedFilterTab(page)
+        val options = pageOptions(page)
+        val likedTab = options.likedTab
         val liked = likedTab != null && likedOnly(likedTab)
-        val genre = tagSettingOf(page, byComposer = false)
-        val composer = tagSettingOf(page, byComposer = true)
 
         // Covers the tab bar rather than sitting above it, so this reads as the
         // library page's own menu, not a separate page.
@@ -79,15 +71,13 @@ class MoreScreen(
                 rightAction = HeaderAction(AppIcons.Settings) { go { SettingsScreen(it) } },
             )
             ScrollableList(modifier = Modifier.fillMaxSize()) {
-                // Hidden when there's nothing to choose: one source with one
-                // library has only the one entry you're already looking at.
-                if (sources.size > 1 || (active?.libraries?.size ?: 0) > 1) {
+                if (options.showSource) {
                 item {
                     TextRow(
                         title = "Source",
                         value = when {
-                            sources.size > 1 -> "${active?.name.orEmpty()} · ${sources.size} sources"
-                            else -> active?.name
+                            options.sourceCount > 1 -> "${options.activeName.orEmpty()} · ${options.sourceCount} sources"
+                            else -> options.activeName
                         },
                         onClick = { go { SourcesScreen(it) } },
                     )
@@ -102,13 +92,11 @@ class MoreScreen(
                         }
                     }
                 }
-                if (view.open != null) item { Setting("View", view) }
-                if (sort.open != null) item { Setting("Sort by", sort) }
-                if (genre != null) item { Setting("Genre", genre) }
-                if (composer != null) item { Setting("Composer", composer) }
-                // A server that can only create a playlist with songs in it has no
-                // use for a bare "New Playlist". See MusicSource.supportsEmptyPlaylists.
-                if (page == LibraryPage.PLAYLISTS && active?.supportsEmptyPlaylists == true) {
+                options.view?.let { item { Setting("View", it) } }
+                options.sort?.let { item { Setting("Sort by", it) } }
+                options.genre?.let { item { Setting("Genre", it) } }
+                options.composer?.let { item { Setting("Composer", it) } }
+                if (options.newPlaylist) {
                     item { TextRow(title = "New Playlist", onClick = { createPlaylistFlow() }) }
                 }
             }
@@ -147,6 +135,67 @@ class MoreScreen(
         )
     }
 }
+
+/** Which rows [MoreScreen] shows for a page; the one place that decides. */
+private class PageOptions(
+    val sourceCount: Int,
+    val activeName: String?,
+    val showSource: Boolean,
+    val likedTab: LibraryTab?,
+    val view: PageSetting?,
+    val sort: PageSetting?,
+    val genre: PageSetting?,
+    val composer: PageSetting?,
+    val newPlaylist: Boolean,
+) {
+    val any: Boolean
+        get() = showSource || likedTab != null || view != null || sort != null ||
+            genre != null || composer != null || newPlaylist
+}
+
+@Composable
+private fun pageOptions(page: LibraryPage): PageOptions {
+    val sources by App.settings.sources.collectAsState(initial = emptyList())
+    val active by App.settings.activeSource.collectAsState(initial = null)
+    // Under Simplified, liked lists are entries on the library page instead
+    // of a filter here.
+    val simplified = App.layoutMode.collectAsState().value == LayoutMode.SIMPLIFIED
+    // Each read unconditionally: a short-circuit would skip composables.
+    val likedTab = likedFilterTab(page)
+    val view = viewOf(page)
+    val sort = sortOf(page)
+    return PageOptions(
+        sourceCount = sources.size,
+        activeName = active?.name,
+        // Hidden when there's nothing to choose: one source with one
+        // library has only the one entry you're already looking at.
+        showSource = sources.size > 1 || (active?.libraries?.size ?: 0) > 1,
+        likedTab = if (simplified) null else likedTab,
+        view = view.takeIf { it.open != null },
+        sort = sort.takeIf { it.open != null },
+        genre = tagSettingOf(page, byComposer = false),
+        composer = tagSettingOf(page, byComposer = true),
+        // A server that can only create a playlist with songs in it has no
+        // use for a bare "New Playlist". See MusicSource.supportsEmptyPlaylists.
+        newPlaylist = page == LibraryPage.PLAYLISTS && active?.supportsEmptyPlaylists == true,
+    )
+}
+
+/** Whether [MoreScreen] would show any row for [page]. */
+@Composable
+fun pageHasOptions(page: LibraryPage): Boolean = pageOptions(page).any
+
+/**
+ * A library page's corner button: the page menu where [page] has one,
+ * otherwise straight to Settings, skipping a More page with only a gear on it.
+ */
+@Composable
+fun cornerAction(page: LibraryPage, more: () -> Unit, settings: () -> Unit): HeaderAction =
+    if (pageHasOptions(page)) {
+        HeaderAction(AppIcons.Sort, onLongClick = settings, onClick = more)
+    } else {
+        HeaderAction(AppIcons.Settings, onClick = settings)
+    }
 
 /** What the page is called, for the pages whose name never changes. */
 @Composable
