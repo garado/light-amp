@@ -138,25 +138,23 @@ class PlaybackController(
     private var unmetered = false
     /** Per play, not per track id, so a repeat counts again. */
     private var playSubmitted = false
+    /** Track the current play belongs to; null until the first check binds it. */
+    private var playTrackId: String? = null
     private var nowPlayingId: String? = null
 
-    /** Accumulated listening time for the current track */
+    /** Listening time for the current play, summed from small forward steps of the playhead. */
     private var listenedMs = 0L
 
-    /** When the current run of actual playback began */
-    private var playStartedAtMs: Long? = null
-
-    private fun currentListenedMs(): Long {
-        val started = playStartedAtMs ?: return listenedMs
-        return listenedMs + (System.currentTimeMillis() - started)
-    }
+    /** Last playhead reading, or -1 before the first one of this play. */
+    private var lastPositionMs = -1L
 
     /** Start a new play of whatever is current. */
     private fun resetPlay() {
         playSubmitted = false
+        playTrackId = null
         nowPlayingId = null
         listenedMs = 0L
-        playStartedAtMs = if (_isPlaying.value) System.currentTimeMillis() else null
+        lastPositionMs = -1L
     }
     /** Identity of the queue last handed to the server. See pushQueueToServer. */
     private var lastSavedQueueKey: Int? = null
@@ -404,11 +402,8 @@ class PlaybackController(
                 _isPlaying.value = playing
                 if (playing) {
                     hasPlayed = true
-                    playStartedAtMs = System.currentTimeMillis()
-                } else {
-                    playStartedAtMs?.let { listenedMs += System.currentTimeMillis() - it }
-                    playStartedAtMs = null
-                    if (hasPlayed) rewindIfQueueFinished(p)
+                } else if (hasPlayed) {
+                    rewindIfQueueFinished(p)
                 }
             }
         }
@@ -587,7 +582,7 @@ class PlaybackController(
 
         // A play is submitted part-way through, not at the start; see
         // maybeSubmitPlay.
-        scope.launch { _positionMs.collect { maybeSubmitPlay() } }
+        scope.launch { _positionMs.collect { maybeSubmitPlay(it) } }
         // Snapshot periodically rather than on every position tick, trading a
         // few seconds of lost progress on a kill for not writing to DataStore
         // once a second forever.
@@ -2452,12 +2447,24 @@ class PlaybackController(
     private fun submitAfterMs(durationMs: Long): Long =
         if (durationMs <= 0L) SUBMIT_AFTER_MS else minOf(durationMs / 2, SUBMIT_AFTER_MS)
 
-    /** Submit the play, once enough of the track has actually been heard; gated on [currentListenedMs]. */
-    private fun maybeSubmitPlay() {
+    /** Submit the play once enough of the track has actually been heard; see [listenedMs]. */
+    private fun maybeSubmitPlay(positionMs: Long) {
         val track = _queue.value.getOrNull(_index.value) ?: return
         if (LocalLibrary.isLocal(track.id)) return
+        // Paths that set _index before the player moves (rebuildQueueAt,
+        // jumpTo) skip the index collector's reset; catch the change here.
+        if (playTrackId != null && playTrackId != track.id) {
+            playSubmitted = false
+            listenedMs = 0L
+            lastPositionMs = -1L
+        }
+        playTrackId = track.id
+        // Only small forward steps count: a seek or skip-ahead adds nothing.
+        val step = if (lastPositionMs < 0L) 0L else positionMs - lastPositionMs
+        if (step in 1..MAX_HEARD_STEP_MS) listenedMs += step
+        lastPositionMs = positionMs
         if (playSubmitted) return
-        if (currentListenedMs() < submitAfterMs(_durationMs.value)) return
+        if (listenedMs < submitAfterMs(_durationMs.value)) return
         playSubmitted = true
         // Timestamped now so an offline play keeps its real time once sent.
         val at = System.currentTimeMillis()
@@ -2676,6 +2683,9 @@ class PlaybackController(
 
         /** Upper bound on "enough of it was heard to count as a play" (half the track, if shorter). */
         private const val SUBMIT_AFTER_MS = 4 * 60 * 1000L
+
+        /** Largest playhead step counted as heard; bigger jumps are seeks. */
+        private const val MAX_HEARD_STEP_MS = 15_000L
 
         /** How many tracks of the queue the server is told about. */
         private const val MAX_SAVED_QUEUE = 100
