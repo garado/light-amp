@@ -87,6 +87,7 @@ class SettingsScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(seal
         val sourceNames = sources.joinToString(", ") { it.name }
         // True if any source is a server, regardless of which source is active.
         val hasServers = sources.any { it.kind != SourceKind.LOCAL }
+        val unsent by App.pending.count.collectAsState()
 
         ListScreen(onBack = { goBack() }, title = "Settings") {
             ScrollableList(modifier = Modifier.fillMaxSize()) {
@@ -120,6 +121,13 @@ class SettingsScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(seal
                                 "${formatGb(used)} / ${formatGb(downloadLimit)}"
                             },
                             onClick = { go { OfflineScreen(it) } },
+                        )
+                    }
+                    item {
+                        TextRow(
+                            title = "Unsent Plays",
+                            value = if (unsent == 0) "None" else unsent.toString(),
+                            onClick = { go { UnsentPlaysScreen(it) } },
                         )
                     }
                 }

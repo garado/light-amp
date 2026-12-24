@@ -52,6 +52,11 @@ class PendingActions(private val settings: AppSettings) {
     /** How many actions are waiting. Surfaced in Settings. */
     val count: StateFlow<Int> = _count
 
+    private val _lastError = MutableStateFlow<String?>(null)
+
+    /** Why the last [flush] stopped short, or null if it emptied the queue. */
+    val lastError: StateFlow<String?> = _lastError
+
     suspend fun load(): List<PendingAction> = decode(settings.pendingActions())
 
     /** Call once at boot so the count is right before anything is added. */
@@ -72,31 +77,48 @@ class PendingActions(private val settings: AppSettings) {
     }
 
     /**
-     * Sends everything waiting, oldest first. Stops at the first failure.
-     * Exception: Subsonic error code 70 ("data not found") means this one row
-     * is stale, not that the server is unreachable, so it's dropped instead
-     * of blocking the rest of the queue.
+     * Sends everything waiting, oldest first. A row the server answers and
+     * refuses is dropped, since it would be refused forever and block every
+     * row behind it. Only a failure to reach the server stops the run.
      */
     suspend fun flush(client: MusicServer, artistId: suspend (String) -> String?): Int =
         lock.withLock {
             val remaining = decode(settings.pendingActions()).toMutableList()
             var sent = 0
+            var refused = 0
+            var stoppedBy: String? = null
             while (remaining.isNotEmpty()) {
                 val result = runCatching { apply(remaining.first(), client, artistId) }
+                val apiError = (result.exceptionOrNull() as? SubsonicException)?.takeIf { it.code != 0 }
                 when {
-                    result.getOrDefault(false) -> {
-                        remaining.removeAt(0)
-                        sent++
+                    result.getOrNull() == true -> sent++
+                    result.getOrNull() == false || apiError != null -> {
+                        refused++
+                        android.util.Log.w("AmpPending", "dropped refused ${remaining.first().kind}: ${apiError?.message}")
                     }
-                    (result.exceptionOrNull() as? SubsonicException)?.code == 70 ->
-                        remaining.removeAt(0)
-                    else -> break
+                    else -> {
+                        stoppedBy = result.exceptionOrNull()?.message ?: "server unreachable"
+                        break
+                    }
                 }
+                remaining.removeAt(0)
             }
+            _lastError.value = listOfNotNull(
+                stoppedBy,
+                if (refused > 0) "$refused refused by the server and dropped" else null,
+            ).joinToString("; ").ifEmpty { null }
             settings.setPendingActions(if (remaining.isEmpty()) "" else json.encodeToString(remaining))
             _count.value = remaining.size
             sent
         }
+
+    /** Drops one waiting action, for a row that will never send. */
+    suspend fun remove(action: PendingAction) = lock.withLock {
+        val queue = decode(settings.pendingActions()).toMutableList()
+        if (!queue.remove(action)) return@withLock
+        settings.setPendingActions(if (queue.isEmpty()) "" else json.encodeToString(queue))
+        _count.value = queue.size
+    }
 
     /** True when this action was sent, or when it can never be sent at all. */
     private suspend fun apply(

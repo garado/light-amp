@@ -1413,9 +1413,13 @@ class LibraryRepository(
         if (isAlbum) dao.setAlbumRating(id, rating) else dao.setTrackRating(id, rating)
         val kind = if (isAlbum) PendingAction.Kind.RATE_ALBUM else PendingAction.Kind.RATE_SONG
         val client = reachableClient()
-        if (client == null || !client.setRating(id, rating)) {
+        // Queued only when unreachable; a refusal would be refused again on every replay.
+        val refused = client != null && runCatching { !client.setRating(id, rating) }.getOrElse {
             pending.add(PendingAction(kind, id, value = rating))
+            return true
         }
+        if (client == null) pending.add(PendingAction(kind, id, value = rating))
+        if (refused) android.util.Log.w("AmpSync", "server refused rating $rating for $id")
         return true
     }
 
@@ -1432,6 +1436,13 @@ class LibraryRepository(
      * Goes through [reachableClient], so a queue built up in Wi-Fi Only
      * isn't emptied over cellular the moment this is called.
      */
+    /** Whether Data Mode allows [flushPending] on the current connection. */
+    fun canSendPending(): Boolean = reachableClient() != null
+
+    /** Cached tracks by id, for naming queued plays. Missing ids are left out. */
+    suspend fun tracksByIds(ids: List<String>): Map<String, TrackEntity> =
+        ids.distinct().chunked(500).flatMap { dao.tracksByIds(it) }.associateBy { it.id }
+
     suspend fun flushPending(): Int {
         val client = reachableClient() ?: return 0
         return pending.flush(client) { name -> runCatching { artistIdFor(name, client) }.getOrNull() }

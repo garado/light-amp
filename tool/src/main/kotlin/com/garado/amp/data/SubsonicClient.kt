@@ -363,10 +363,14 @@ class SubsonicClient(val config: SubsonicConfig) : MusicServer {
      * Navidrome treats 0 as "remove the rating," which `setRating` handles
      * directly, with no separate unrate call needed.
      */
-    override suspend fun setRating(id: String, rating: Int): Boolean = runCatching {
+    /** False when the server refuses it; throws when the server can't be reached. */
+    override suspend fun setRating(id: String, rating: Int): Boolean = try {
         request("setRating", listOf("id" to id, "rating" to rating.coerceIn(0, 100).toString()))
         true
-    }.getOrDefault(false)
+    } catch (e: SubsonicException) {
+        if (e.code == 0) throw e
+        false
+    }
 
     override suspend fun getLyrics(songId: String): Lyrics? {
         return try {
