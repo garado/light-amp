@@ -86,6 +86,7 @@ class PendingActions(private val settings: AppSettings) {
             val remaining = decode(settings.pendingActions()).toMutableList()
             var sent = 0
             var refused = 0
+            var firstRefusal: String? = null
             var stoppedBy: String? = null
             while (remaining.isNotEmpty()) {
                 val result = runCatching { apply(remaining.first(), client, artistId) }
@@ -94,7 +95,11 @@ class PendingActions(private val settings: AppSettings) {
                     result.getOrNull() == true -> sent++
                     result.getOrNull() == false || apiError != null -> {
                         refused++
-                        android.util.Log.w("AmpPending", "dropped refused ${remaining.first().kind}: ${apiError?.message}")
+                        val head = remaining.first()
+                        val why = "${head.kind} ${head.id}" + (if (head.kind.name.startsWith("RATE")) " (${head.value})" else "") +
+                            ": " + (apiError?.message ?: "refused")
+                        if (firstRefusal == null) firstRefusal = why
+                        android.util.Log.w("AmpPending", "dropped $why")
                     }
                     else -> {
                         stoppedBy = result.exceptionOrNull()?.message ?: "server unreachable"
@@ -105,7 +110,7 @@ class PendingActions(private val settings: AppSettings) {
             }
             _lastError.value = listOfNotNull(
                 stoppedBy,
-                if (refused > 0) "$refused refused by the server and dropped" else null,
+                if (refused > 0) "$refused refused by the server and dropped, first: $firstRefusal" else null,
             ).joinToString("; ").ifEmpty { null }
             settings.setPendingActions(if (remaining.isEmpty()) "" else json.encodeToString(remaining))
             _count.value = remaining.size

@@ -1414,12 +1414,13 @@ class LibraryRepository(
         val kind = if (isAlbum) PendingAction.Kind.RATE_ALBUM else PendingAction.Kind.RATE_SONG
         val client = reachableClient()
         // Queued only when unreachable; a refusal would be refused again on every replay.
-        val refused = client != null && runCatching { !client.setRating(id, rating) }.getOrElse {
-            pending.add(PendingAction(kind, id, value = rating))
-            return true
+        val result = client?.let { c -> runCatching { c.setRating(id, rating) } }
+        val apiError = (result?.exceptionOrNull() as? SubsonicException)?.takeIf { it.code != 0 }
+        when {
+            apiError != null || result?.getOrNull() == false ->
+                android.util.Log.w("AmpSync", "server refused rating $rating for $id: ${apiError?.message}")
+            client == null || result?.isFailure == true -> pending.add(PendingAction(kind, id, value = rating))
         }
-        if (client == null) pending.add(PendingAction(kind, id, value = rating))
-        if (refused) android.util.Log.w("AmpSync", "server refused rating $rating for $id")
         return true
     }
 
