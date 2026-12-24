@@ -484,12 +484,17 @@ class NowPlayingScreen(
         // Held in NowPlayingNav so putting the controls away outlasts a trip to
         // the queue or the library. See NowPlayingNav.coverChrome.
         val chrome = NowPlayingNav.coverChrome.value
+        val queueName by App.playback.queueName.collectAsState()
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Explicit background, since the stage below may be a full-bleed cover.
             Box(modifier = Modifier.background(LightThemeTokens.colors.background)) {
                 AppHeader(
                     onBack = { goBack() },
+                    // What the queue was started from (a playlist, a radio), in the
+                    // header's gap when the song's own title sits under the cover.
+                    title = if (heroTitle) queueName else null,
+                    fitTitle = true,
                     titleContent = if (heroTitle) {
                         null
                     } else {

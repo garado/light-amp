@@ -1,8 +1,8 @@
 [tool]
 id = "com.garado.amp"
 label = "Amp"
-versionCode = 33
-versionName = "0.6.20"
+versionCode = 34
+versionName = "0.6.21"
 orientation = "portrait"
 permissions = [
     "android.permission.INTERNET",

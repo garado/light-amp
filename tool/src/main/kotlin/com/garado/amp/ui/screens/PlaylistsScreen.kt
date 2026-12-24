@@ -64,6 +64,10 @@ class PlaylistDetailScreen(
     // Held on the screen instance so edits survive push/pop of the track-options sheet.
     private val tracks = mutableStateOf<List<Track>?>(null)
 
+    /** The name as it is now, since the playlist can be renamed while open; names the queue. */
+    private fun currentName(): String =
+        App.library.playlists.value.firstOrNull { it.id == playlistId }?.name ?: playlistName
+
     // While casting, the rocker belongs to the speaker, see handleVolumeKey.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
         App.playback.handleVolumeKey(keyCode) || super.onKeyDown(keyCode, event)
@@ -141,7 +145,7 @@ class PlaylistDetailScreen(
             if (!editing) {
                 item {
                     PlayAllRow(LightIcons.SHUFFLE, "Shuffle") {
-                        App.playback.playQueue(shuffled(list), 0)
+                        App.playback.playQueue(shuffled(list), 0, name = currentName())
                         go { NowPlayingScreen(it) }
                     }
                 }
@@ -161,7 +165,7 @@ class PlaylistDetailScreen(
                                     selection.toggle(track.id)
                                 } else {
                                     if (App.playback.currentTrack.value?.id != track.id) {
-                                        App.playback.playQueue(list, index)
+                                        App.playback.playQueue(list, index, name = currentName())
                                     }
                                     go { NowPlayingScreen(it) }
                                 }

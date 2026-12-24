@@ -60,13 +60,13 @@ class PlaylistActionsScreen(
                 ) { App.setPlaylistStarred(playlistId, !starred) }
                 TextRow(title = "Play") {
                     if (list.isNotEmpty()) {
-                        App.playback.playQueue(list, 0)
+                        App.playback.playQueue(list, 0, name = playlistName)
                         replaceWithPlayer()
                     }
                 }
                 TextRow(title = "Shuffle") {
                     if (list.isNotEmpty()) {
-                        App.playback.playQueue(shuffled(list), 0)
+                        App.playback.playQueue(shuffled(list), 0, name = playlistName)
                         replaceWithPlayer()
                     }
                 }
