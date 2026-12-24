@@ -531,7 +531,13 @@ class NowPlayingScreen(
                 if (!coverOnly || chrome) {
                     if (coverOnly) ControlScrim()
                     Column(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                // Lowers the centred block, balancing the queue name above it.
+                                .padding(top = if (heroTitle) px(HERO_DROP_PX) else 0.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             CenteredControls(
                                 current,
                                 heroTitle,
@@ -1055,6 +1061,9 @@ private const val HERO_LINE_LINE_PX = LightType.FINE_LINE_PX
 
 /** Room between the three lines, wide enough that they read as separate facts. */
 private const val HERO_GAP_PX = 24
+
+/** Top padding on the controls' area in hero mode; the block moves down by half of it. */
+private const val HERO_DROP_PX = 80
 
 /**
  * Space the controls take at the foot of the player. Clears the seek line's
