@@ -21,6 +21,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import com.thelightphone.sdk.openBluetoothSettings
+import com.thelightphone.sdk.shared.LightResult
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +75,8 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
         var renderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
         var plexPlayers by remember { mutableStateOf<List<PlexPlayer>>(emptyList()) }
         var scanning by remember { mutableStateOf(true) }
+        var bluetoothNote by remember { mutableStateOf<String?>(null) }
+        val uiScope = rememberCoroutineScope()
 
         // DLNA discovery is a few seconds of UDP waiting, so it runs once on open,
         // repeatable from the Scan row. The Plex HTTP check goes first, so its
@@ -127,7 +133,28 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
                         }
                     }
                     item {
-                        OutputRow(AppIcons.Bluetooth, "Bluetooth", selected = false, enabled = false)
+                        OutputRow(AppIcons.Bluetooth, "Bluetooth", selected = false) {
+                            uiScope.launch {
+                                // An older LightOS doesn't know the request and answers with an error.
+                                val result = runCatching { openBluetoothSettings() }.getOrNull()
+                                bluetoothNote = if (result is LightResult.Success) {
+                                    null
+                                } else {
+                                    "This LightOS can't open Bluetooth settings from a tool yet."
+                                }
+                            }
+                        }
+                    }
+                    bluetoothNote?.let { note ->
+                        item {
+                            AppText(
+                                note,
+                                pxSp(LightType.DETAIL_PX),
+                                lineHeight = pxSp(LightType.DETAIL_LINE_PX),
+                                dim = true,
+                                modifier = Modifier.padding(horizontal = px(80), vertical = px(20)),
+                            )
+                        }
                     }
 
                     item { SectionLabel(if (scanning) "Network - searching…" else "Network") }
@@ -176,8 +203,8 @@ class OutputScreen(sealed: SealedLightActivity) : SimpleLightScreen<Unit>(sealed
 
                     item {
                         AppText(
-                            "Bluetooth speakers and headphones play automatically when they're " +
-                                "paired - Light handles that routing, so it can't be switched here.",
+                            "Bluetooth speakers and headphones play automatically once connected. " +
+                                "Tap Bluetooth to pair or connect one.",
                             pxSp(LightType.DETAIL_PX),
                             lineHeight = pxSp(LightType.DETAIL_LINE_PX),
                             dim = true,
